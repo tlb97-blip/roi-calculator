@@ -139,6 +139,25 @@
             margin-top: 4px;
             margin-bottom: 12px;
         }
+        .settings-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: end;
+            margin-bottom: 16px;
+        }
+        .settings-row .field {
+            min-width: 140px;
+        }
+        .settings-row select {
+            width: 100%;
+            padding: 10px 12px;
+            background: #0b1220;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text);
+            font-size: 0.95rem;
+        }
         /* Main */
         main {
             flex: 1;
@@ -538,6 +557,24 @@
                     Чистая прибыль = Выплаты по выигравшим экспрессам − Общий оборот.
                 </div>
 
+                <div class="settings-row">
+                    <div class="field">
+                        <label>Валюта</label>
+                        <select id="currencySelect" onchange="setCurrency(this.value)">
+                            <option value="RUB">₽ Рубль (RUB)</option>
+                            <option value="USD">$ Доллар (USD)</option>
+                            <option value="EUR">€ Евро (EUR)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Язык голоса</label>
+                        <select id="voiceLangSelect" onchange="setVoiceLang(this.value)">
+                            <option value="ru-RU">Русский</option>
+                            <option value="en-US">English</option>
+                        </select>
+                    </div>
+                </div>
+
                 <!-- Tabs -->
                 <div class="tabs">
                     <button class="tab active" data-tab="manual" onclick="switchTab('manual')">✏️ Вручную</button>
@@ -550,7 +587,7 @@
             <h2>Добавить экспресс вручную</h2>
             <div class="form-row">
                 <div>
-                    <label>Сумма ставки (₽)</label>
+                    <label class="stake-label">Сумма ставки (₽)</label>
                     <input type="number" id="stake" placeholder="1000" min="1" step="any">
                 </div>
                 <div>
@@ -560,8 +597,8 @@
                 <div>
                     <label>Результат</label>
                     <select id="result">
-                        <option value="win">Выиграл</option>
-                        <option value="loss">Проиграл</option>
+                        <option value="win">Выиграл / Won</option>
+                        <option value="loss">Проиграл / Lost</option>
                     </select>
                 </div>
                 <div class="full">
@@ -577,7 +614,7 @@
         <!-- Voice tab -->
         <div class="card tab-content" id="tab-voice">
             <h2>Добавить экспресс голосом</h2>
-            <p class="note" style="margin-top:0;margin-bottom:16px;">
+            <p class="note" style="margin-top:0;margin-bottom:16px;" id="voiceHint">
                 Нажмите кнопку и скажите, например: «Ставка тысяча рублей, коэффициент три целых пять, выиграл» или «проиграл на две тысячи с коэфом 2.8».
             </p>
             <div class="actions" style="margin-top:0;">
@@ -595,7 +632,7 @@
             <div style="margin-top:18px;font-size:0.9rem;color:#f1f5f9;margin-bottom:10px;">Проверьте и подтвердите данные:</div>
             <div class="form-row">
                 <div>
-                    <label>Сумма ставки (₽)</label>
+                    <label class="stake-label">Сумма ставки (₽)</label>
                     <input type="number" id="voiceStake" placeholder="1000" min="1" step="any">
                 </div>
                 <div>
@@ -605,16 +642,16 @@
                 <div>
                     <label>Результат</label>
                     <select id="voiceResult">
-                        <option value="win">Выиграл</option>
-                        <option value="loss">Проиграл</option>
+                        <option value="win">Выиграл / Won</option>
+                        <option value="loss">Проиграл / Lost</option>
                     </select>
                 </div>
                 <div class="full">
                     <button class="btn-success" onclick="addFromVoice()">+ Добавить в список</button>
                 </div>
             </div>
-            <p class="note">
-                Работает в Chrome, Edge и Safari. Нужен доступ к микрофону. Распознавание на русском языке (ru-RU).
+            <p class="note" id="voiceNote">
+                Работает в Chrome, Edge и Safari. Нужен доступ к микрофону. Язык распознавания выбирается выше (RU / EN).
             </p>
         </div>
 
@@ -649,7 +686,7 @@
                 <div style="font-size:0.9rem;margin-bottom:10px;color:#f1f5f9;">Проверьте и подтвердите данные:</div>
                 <div class="suggested">
                     <div>
-                        <label>Сумма ставки (₽)</label>
+                        <label class="stake-label">Сумма ставки (₽)</label>
                         <input type="number" id="ocrStake" min="1" step="any">
                     </div>
                     <div>
@@ -760,6 +797,14 @@
         let chartWinLoss = null;
         let chartRoiGauge = null;
         let chartProfitBars = null;
+        let currentCurrency = 'RUB';
+        let currentVoiceLang = 'ru-RU';
+
+        const CURRENCY_MAP = {
+            RUB: { code: 'RUB', symbol: '₽', locale: 'ru-RU', label: 'Сумма ставки (₽)' },
+            USD: { code: 'USD', symbol: '$', locale: 'en-US', label: 'Stake amount ($)' },
+            EUR: { code: 'EUR', symbol: '€', locale: 'de-DE', label: 'Stake amount (€)' }
+        };
 
         // Dark theme defaults for Chart.js
         if (typeof Chart !== 'undefined') {
@@ -767,6 +812,45 @@
             Chart.defaults.borderColor = 'rgba(36,48,68,0.6)';
             Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
         }
+
+        function setCurrency(code) {
+            if (!CURRENCY_MAP[code]) return;
+            currentCurrency = code;
+            try { localStorage.setItem('roi_express_currency', code); } catch (e) {}
+            document.querySelectorAll('.stake-label').forEach(el => {
+                el.textContent = CURRENCY_MAP[code].label;
+            });
+            const stakePh = code === 'RUB' ? '1000' : '50';
+            ['stake', 'voiceStake'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.placeholder = stakePh;
+            });
+            render();
+        }
+
+        function setVoiceLang(lang) {
+            currentVoiceLang = lang || 'ru-RU';
+            try { localStorage.setItem('roi_express_voice_lang', currentVoiceLang); } catch (e) {}
+            // Recreate recognition with new language
+            if (recognition && isListening) stopVoiceInput();
+            recognition = null;
+
+            const hint = document.getElementById('voiceHint');
+            if (hint) {
+                if (currentVoiceLang.startsWith('en')) {
+                    hint.textContent = 'Press the button and say, for example: “Stake one hundred dollars, odds three point five, won” or “lost fifty euros at 2.8”.';
+                } else {
+                    hint.textContent = 'Нажмите кнопку и скажите, например: «Ставка тысяча рублей, коэффициент три целых пять, выиграл» или «проиграл на две тысячи с коэфом 2.8».';
+                }
+            }
+            const btnText = document.getElementById('voiceBtnText');
+            if (btnText && !isListening) {
+                btnText.textContent = currentVoiceLang.startsWith('en') ? 'Start recording' : 'Начать запись';
+            }
+        }
+
+        window.setCurrency = setCurrency;
+        window.setVoiceLang = setVoiceLang;
 
         function switchTab(name) {
             document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -777,13 +861,13 @@
             if (name !== 'voice' && isListening) stopVoiceInput();
         }
 
-        // ========== Voice input (Web Speech API, ru-RU) ==========
+        // ========== Voice input (Web Speech API, ru-RU / en-US) ==========
         function initSpeechRecognition() {
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SpeechRecognition) return null;
 
             const rec = new SpeechRecognition();
-            rec.lang = 'ru-RU';
+            rec.lang = currentVoiceLang || 'ru-RU';
             rec.continuous = false;
             rec.interimResults = true;
             rec.maxAlternatives = 1;
@@ -791,7 +875,7 @@
             rec.onstart = () => {
                 isListening = true;
                 updateVoiceUI(true);
-                setVoiceStatus('Слушаю... говорите');
+                setVoiceStatus(currentVoiceLang.startsWith('en') ? 'Listening… speak now' : 'Слушаю... говорите');
             };
 
             rec.onresult = (event) => {
@@ -820,21 +904,30 @@
             rec.onerror = (event) => {
                 isListening = false;
                 updateVoiceUI(false);
-                const messages = {
+                const en = currentVoiceLang.startsWith('en');
+                const messages = en ? {
+                    'not-allowed': 'Microphone access denied. Allow it in browser settings.',
+                    'no-speech': 'No speech detected. Try again.',
+                    'audio-capture': 'Microphone not found.',
+                    'network': 'Network error. Check your connection.',
+                    'aborted': 'Recording stopped.'
+                } : {
                     'not-allowed': 'Нет доступа к микрофону. Разрешите доступ в настройках браузера.',
                     'no-speech': 'Речь не обнаружена. Попробуйте ещё раз.',
                     'audio-capture': 'Микрофон не найден.',
                     'network': 'Ошибка сети. Проверьте подключение.',
                     'aborted': 'Запись остановлена.'
                 };
-                setVoiceStatus(messages[event.error] || ('Ошибка: ' + event.error));
+                setVoiceStatus(messages[event.error] || ((en ? 'Error: ' : 'Ошибка: ') + event.error));
             };
 
             rec.onend = () => {
                 isListening = false;
                 updateVoiceUI(false);
-                if (document.getElementById('voiceStatus').textContent === 'Слушаю... говорите') {
-                    setVoiceStatus('Запись завершена');
+                const status = document.getElementById('voiceStatus');
+                const listeningMsg = currentVoiceLang.startsWith('en') ? 'Listening… speak now' : 'Слушаю... говорите';
+                if (status && status.textContent === listeningMsg) {
+                    setVoiceStatus(currentVoiceLang.startsWith('en') ? 'Recording finished' : 'Запись завершена');
                 }
             };
 
@@ -846,14 +939,15 @@
             const icon = document.getElementById('voiceBtnIcon');
             const text = document.getElementById('voiceBtnText');
             if (!btn) return;
+            const en = currentVoiceLang.startsWith('en');
             if (listening) {
                 btn.classList.add('listening');
                 icon.textContent = '⏹';
-                text.textContent = 'Остановить';
+                text.textContent = en ? 'Stop' : 'Остановить';
             } else {
                 btn.classList.remove('listening');
                 icon.textContent = '🎤';
-                text.textContent = 'Начать запись';
+                text.textContent = en ? 'Start recording' : 'Начать запись';
             }
         }
 
@@ -901,15 +995,16 @@
             const stake = parsed.stake || parsed2.stake;
             const odds = parsed.odds || parsed2.odds;
             let result = parsed.result;
-            if (/проигра|не заш[её]л|пролёт|минус/i.test(text)) result = 'loss';
-            if (/выиграл|выигрыш|зашёл|зашел|плюс|успех/i.test(text)) result = 'win';
+            if (/проигра|не заш[её]л|пролёт|минус|\blost\b|\blose\b|\blosing\b/i.test(text)) result = 'loss';
+            if (/выиграл|выигрыш|зашёл|зашел|плюс|успех|\bwon\b|\bwin\b|\bwinning\b/i.test(text)) result = 'win';
 
             document.getElementById('voiceStake').value = stake || '';
             document.getElementById('voiceOdds').value = odds || '';
             document.getElementById('voiceResult').value = result || 'loss';
+            const en = currentVoiceLang.startsWith('en');
             setVoiceStatus(stake || odds
-                ? 'Данные распознаны — проверьте и нажмите «Добавить»'
-                : 'Не удалось извлечь сумму/коэффициент. Введите вручную или повторите.');
+                ? (en ? 'Data recognized — check and tap Add' : 'Данные распознаны — проверьте и нажмите «Добавить»')
+                : (en ? 'Could not extract stake/odds. Enter manually or try again.' : 'Не удалось извлечь сумму/коэффициент. Введите вручную или повторите.'));
         }
 
         function normalizeRussianNumbers(text) {
@@ -944,8 +1039,13 @@
         }
 
         function formatMoney(n) {
-            return new Intl.NumberFormat('ru-RU', {
-                style: 'currency', currency: 'RUB', maximumFractionDigits: 0
+            const cfg = CURRENCY_MAP[currentCurrency] || CURRENCY_MAP.RUB;
+            const fraction = currentCurrency === 'RUB' ? 0 : 2;
+            return new Intl.NumberFormat(cfg.locale, {
+                style: 'currency',
+                currency: cfg.code,
+                maximumFractionDigits: fraction,
+                minimumFractionDigits: fraction === 0 ? 0 : 0
             }).format(n);
         }
         function formatPercent(n) {
@@ -1024,24 +1124,28 @@
             let odds = null;
             let result = 'loss';
 
-            if (/ВЫИГР|ВЫИГРЫШ|ПОБЕД|ВЫИГРАЛ|ВЫПЛАТ|УСПЕХ|УСПЕШН/i.test(text)) result = 'win';
-            if (/ПРОИГР|ПРОИГРАЛ|НЕ ЗАШЕЛ|НЕ ЗАШЁЛ/i.test(text)) result = 'loss';
+            if (/ВЫИГР|ВЫИГРЫШ|ПОБЕД|ВЫИГРАЛ|ВЫПЛАТ|УСПЕХ|УСПЕШН|\bWON\b|\bWIN\b|\bWINNING\b|\bSUCCESS\b/i.test(text)) result = 'win';
+            if (/ПРОИГР|ПРОИГРАЛ|НЕ ЗАШЕЛ|НЕ ЗАШЁЛ|\bLOST\b|\bLOSE\b|\bLOSS\b|\bLOSING\b/i.test(text)) result = 'loss';
 
             const possibleOdds = numbers.filter(n => n >= 1.01 && n <= 100 && (n % 1 !== 0 || n < 10));
-            const possibleStakes = numbers.filter(n => n >= 10 && n <= 1000000 && n % 1 === 0);
+            const possibleStakes = numbers.filter(n => n >= 1 && n <= 1000000);
 
             if (possibleOdds.length) odds = possibleOdds.sort((a, b) => b - a)[0];
 
             const stakePatterns = [
-                /(?:СУММА|СТАВКА|СТАВКУ|РАЗМЕР|СУММУ)[^\d]{0,15}(\d+(?:[.,]\d+)?)/i,
-                /(\d+(?:[.,]\d+)?)[^\d]{0,10}(?:₽|РУБ|RUB|Р\b)/i,
-                /(?:₽|РУБ|RUB)[^\d]{0,5}(\d+(?:[.,]\d+)?)/i
+                /(?:СУММА|СТАВКА|СТАВКУ|РАЗМЕР|СУММУ|STAKE|BET|AMOUNT|WAGER)[^\d]{0,15}(\d+(?:[.,]\d+)?)/i,
+                /(\d+(?:[.,]\d+)?)[^\d]{0,12}(?:₽|РУБ|RUB|Р\b|\$|USD|DOLLAR|DOLLARS|€|EUR|EURO|EUROS)/i,
+                /(?:₽|РУБ|RUB|\$|USD|€|EUR)[^\d]{0,5}(\d+(?:[.,]\d+)?)/i
             ];
             for (const re of stakePatterns) {
                 const m = text.match(re);
                 if (m) { stake = parseFloat(m[1].replace(',', '.')); break; }
             }
-            if (!stake && possibleStakes.length) stake = possibleStakes.sort((a, b) => b - a)[0];
+            if (!stake && possibleStakes.length) {
+                // Prefer integer-looking stakes when several numbers exist
+                const ints = possibleStakes.filter(n => n % 1 === 0 && n >= 10);
+                stake = (ints.length ? ints : possibleStakes).sort((a, b) => b - a)[0];
+            }
 
             if (stake && !odds) {
                 const possiblePayouts = numbers.filter(n => n > stake * 1.01);
@@ -1222,7 +1326,7 @@
                 data: {
                     labels: cumLabels,
                     datasets: [{
-                        label: 'Кумулятивная прибыль (₽)',
+                        label: 'Кумулятивная прибыль',
                         data: cumData,
                         borderColor: netProfit >= 0 ? '#22c55e' : '#ef4444',
                         backgroundColor: netProfit >= 0 ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
@@ -1242,7 +1346,7 @@
                             callbacks: {
                                 label: ctx => {
                                     const v = ctx.raw;
-                                    return (v >= 0 ? '+' : '') + new Intl.NumberFormat('ru-RU').format(v) + ' ₽';
+                                    return (v >= 0 ? '+' : '') + formatMoney(v);
                                 }
                             }
                         }
@@ -1255,7 +1359,7 @@
                         y: {
                             ticks: {
                                 color: '#8b9bb4',
-                                callback: v => new Intl.NumberFormat('ru-RU', { notation: 'compact' }).format(v) + ' ₽'
+                                callback: v => formatMoney(v)
                             },
                             grid: { color: 'rgba(36,48,68,0.6)' }
                         }
@@ -1343,7 +1447,7 @@
                 data: {
                     labels: barLabels,
                     datasets: [{
-                        label: 'Прибыль (₽)',
+                        label: 'Прибыль',
                         data: barData,
                         backgroundColor: barColors,
                         borderRadius: 6,
@@ -1359,7 +1463,7 @@
                             callbacks: {
                                 label: ctx => {
                                     const v = ctx.raw;
-                                    return (v >= 0 ? '+' : '') + new Intl.NumberFormat('ru-RU').format(v) + ' ₽';
+                                    return (v >= 0 ? '+' : '') + formatMoney(v);
                                 }
                             }
                         }
@@ -1372,7 +1476,7 @@
                         y: {
                             ticks: {
                                 color: '#8b9bb4',
-                                callback: v => new Intl.NumberFormat('ru-RU', { notation: 'compact' }).format(v) + ' ₽'
+                                callback: v => formatMoney(v)
                             },
                             grid: { color: 'rgba(36,48,68,0.6)' }
                         }
@@ -1411,8 +1515,22 @@
             `;
         }
 
-        // Load saved bets
+        // Load saved settings + bets
         try {
+            const savedCur = localStorage.getItem('roi_express_currency');
+            if (savedCur && CURRENCY_MAP[savedCur]) {
+                currentCurrency = savedCur;
+                const sel = document.getElementById('currencySelect');
+                if (sel) sel.value = savedCur;
+                setCurrency(savedCur);
+            }
+            const savedLang = localStorage.getItem('roi_express_voice_lang');
+            if (savedLang) {
+                currentVoiceLang = savedLang;
+                const vsel = document.getElementById('voiceLangSelect');
+                if (vsel) vsel.value = savedLang;
+                setVoiceLang(savedLang);
+            }
             const saved = localStorage.getItem('roi_express_bets');
             if (saved) {
                 bets = JSON.parse(saved);
